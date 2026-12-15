@@ -1,0 +1,35 @@
+name: Python notebook quality
+on:
+  push:
+    branches: [main, "codex/**"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate notebook files (without execution)
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          notebooks = list(Path(".").rglob("*.ipynb"))
+          if not notebooks:
+              raise SystemExit("No notebooks found")
+          for path in notebooks:
+              if any(part.startswith(".") for part in path.parts):
+                  continue
+              doc = json.loads(path.read_text(encoding="utf-8"))
+              if doc.get("nbformat", 0) < 4 or not isinstance(doc.get("cells"), list):
+                  raise SystemExit(f"Invalid notebook structure: {path}")
+              for cell in doc["cells"]:
+                  if cell.get("cell_type") not in {"code", "markdown", "raw"}:
+                      raise SystemExit(f"Invalid cell type in {path}")
+              print(f"OK {path}")
+          PY
